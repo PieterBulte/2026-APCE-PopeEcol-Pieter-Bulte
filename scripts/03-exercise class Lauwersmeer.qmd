@@ -20,7 +20,7 @@ source(here::here("scripts","01-setup.R"))
 This now reads the Lauwersmeer data file from great tits
 
 ```{r}
-gsheets_auth()  # you can put: email="c.both@rug.nl"
+gsheets_auth(email="p.bulte@student.rug.nl")  # you can put: email="c.both@rug.nl"
 
 
 data<-read_gsdb("https://docs.google.com/spreadsheets/d/10ftwcnis0hG8lLTPbWfEgOxTiErLVfSSDrt0hTB8ywE")
@@ -110,6 +110,9 @@ m3<-lm(CS_avg~annual_density, data=data_means)
 summary(m3)
 
 # visualisation
+data_means |>
+  ggplot()+
+  geom_point(aes(x=annual_density, y=CS_avg))
 ggplot(data_means, aes(x=annual_density, y=CS_avg)) + 
   geom_errorbar(aes(ymin=CS_avg-CS_se, ymax=CS_avg+CS_se), width=.1) +
   geom_point()+
