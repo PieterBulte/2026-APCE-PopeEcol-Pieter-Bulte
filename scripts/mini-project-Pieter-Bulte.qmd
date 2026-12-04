@@ -57,32 +57,33 @@ we want to check whether the amount of flednlings is higher when there are more 
 models:
 models laying date: (add the repeatability) for m1 it is quite high, likely that the female will lay around the same time, but still room for environmental effects.
 
+first we want to exclude the outlyers in our analysis. we can see that there are 4 instances where the layning date exeeds 150, we believe that these are individuals that maybe bred for the second time in that year, after maybe having a predated nest or some other reason for a failed first breeding attempt. we want to exclude these individuals from our analysis, because they are not relelvant and representative of the population.
+
+```{r}
+buzz_data_F <- buzz_data_F %>%
+  filter(layingdate <= 150)
+```
 
 analysis for the influence of vole abundance on the layind date in female buzzard.
 ```{r}
 # First we make a model to check whether the laying date differs per individual.
 m1 <- glmmTMB::glmmTMB(layingdate ~ (1|individual_id), data = buzz_data_F, family = gaussian)
 summary(m1)
-# we get a variance of 37,72 means that there is a lot of variation in laying date between individuals
+# we get a variance of 22.89 means that there is a lot of variation in laying date between individuals
 # We get a significant result, so we can conclude that the laying date differs per individual.
 
 # Now we want to check whether the laying date differs per individual and per year.
 m2 <- glmmTMB::glmmTMB(layingdate ~ (1|individual_id) + (1|year), data = buzz_data_F, family = gaussian)
 summary(m2)
-confint(m2)
-# variance of year is 17,54, residuals dropped, still a lot ofvariance explained by individuals. year explains something, higher than 0.
+# variance of year is 15.28, residuals dropped, still a lot ofvariance explained by individuals. year explains something, higher than 0.
 
 # now we add fixed effects to the model to see whether the laying date is influenced by the vole abundance in march and the hellmanns winter index.
 m3 <- glmmTMB::glmmTMB(layingdate ~ vole_march + (1|individual_id) + (1|year), data = buzz_data_F, family = gaussian)
 summary(m3)
 confint(m3)
 
-# intersept = 101,78, slope of vole_march is -0,195. so when when the amount of voles (index) increases with 1. the laying date will be 0,195 days earlier. so when there are more voles, the laying date is earlier.
+# intersept = 101,04, slope of vole_march is -0,181. so when when the amount of voles (index) increases with 1. the laying date will be 0,181 days earlier. so when there are more voles, the laying date is earlier.
 # year goes down because some of this has been absorbed by the vole abundance.  look at the estimates 
-
-m4 <- glmmTMB::glmmTMB(layingdate ~ within + between + (1|individual_id), data = buzz_data_F, family = gaussian)
-summary(m4)
-confint(m4)
 ```
 
 Analysis for the influence of the winter conditions on the layind date in female buzzard.
@@ -91,9 +92,8 @@ m3.1 <- glmmTMB::glmmTMB(layingdate ~ hellmann_winter + (1|individual_id) + (1|y
 summary(m3.1)
 confint(m3.1)
 
-# Iintercept = 97.397, the slope of hellman_winter is 0.029, so when the hellmann winter index increases with 1, the laying date will be 0.029 days later. When the winter conditions are harsher, the laying date is later.
+# Iintercept = 97.256, the slope of hellman_winter is 0.0215, so when the hellmann winter index increases with 1, the laying date will be 0.0215 days later. When the winter conditions are harsher, the laying date is later.
 ```
-
 
 plasticity or evolution in laying date
 ```{r}
@@ -226,3 +226,96 @@ confint(M5.1)
 When we analyse the plasticity for the female buzzards amount of fledged offsprings for different winter conditions. We see that the conficence interval of the within individual effect contains 0, so we cannot conclude that there is plasticity in the amount of fledged individuals. The confidence intervals of the within and between individual effects overlap, so we cannot conclude that there is an evolutionairy change in the amount of fledged individuals during our study period.
 
 Repeatability????
+
+
+plots:
+```{r}
+library(ggplot2)
+library(dplyr)
+
+# Eén simpele ggplot per model:
+# grijze lijnen = individuele vrouwtjes (within-individual reaction norms)
+# dikke lijn + band = modelschatting met 95% CI
+plot_plasticity <- function(model, data, x_cen, x_avg, y, xlab, ylab, title) {
+
+  # Verwijder alle NA's in de variabelen die in het model en de plot zitten
+  d <- data %>%
+    tidyr::drop_na(dplyr::all_of(c(x_cen, x_avg, y, "individual_id", "year")))
+
+  # CI van het within-effect, rechtstreeks uit confint()
+  ci <- as.data.frame(confint(model))
+  w  <- ci[x_cen, ]
+  names(w)[1:3] <- c("lower", "upper", "estimate")
+
+  # Voorspelling over de range van het within-effect (between-variabele op gemiddelde)
+  newdat <- setNames(
+    data.frame(seq(min(d[[x_cen]]), max(d[[x_cen]]), length.out = 100),
+               mean(d[[x_avg]])),
+    c(x_cen, x_avg)
+  )
+  pr <- predict(model, newdata = newdat, se.fit = TRUE, re.form = NA)
+  newdat$fit   <- pr$fit
+  newdat$lower <- pr$fit - 1.96 * pr$se.fit
+  newdat$upper <- pr$fit + 1.96 * pr$se.fit
+
+  # Oranje als het CI van het within-effect 0 niet bevat, anders grijs
+  col <- if (w$lower > 0 | w$upper < 0) "#D55E00" else "grey30"
+
+  ggplot() +
+    geom_line(data = d,
+              aes(x = .data[[x_cen]], y = .data[[y]], group = individual_id),
+              colour = "grey75", alpha = 0.5, linewidth = 0.3) +
+    geom_point(data = d,
+               aes(x = .data[[x_cen]], y = .data[[y]]),
+               colour = "grey50", alpha = 0.4, size = 1) +
+    geom_ribbon(data = newdat,
+                aes(x = .data[[x_cen]], ymin = lower, ymax = upper),
+                fill = col, alpha = 0.25) +
+    geom_line(data = newdat,
+              aes(x = .data[[x_cen]], y = fit),
+              colour = col, linewidth = 1.3) +
+    geom_vline(xintercept = 0, linetype = "dashed", colour = "grey40") +
+    labs(
+      title = title,
+      subtitle = sprintf("Within-individual slope = %.3f (95%% CI %.3f to %.3f)",
+                         w$estimate, w$lower, w$upper),
+      x = xlab, y = ylab
+    ) +
+    theme_classic(base_size = 12)
+}
+
+# m5: laying date ~ vole abundance
+p_m5 <- plot_plasticity(
+  m5, buzz_data_F_, "vole_march_cen", "avg_vole_march", "layingdate",
+  "Vole abundance in March (deviation from individual mean)",
+  "Laying date", "Laying date and vole abundance"
+)
+
+# m5.1: laying date ~ winter
+p_m5.1 <- plot_plasticity(
+  m5.1, buzz_data_F_W, "hellmann_winter_cen_w", "avg_hellmann_winter_w", "layingdate",
+  "Hellmann winter index (deviation from individual mean)",
+  "Laying date", "Laying date and winter conditions"
+)
+
+# M5: fledglings ~ vole abundance
+p_M5 <- plot_plasticity(
+  M5, buzz_data_F_fledged, "vole_march_cen", "avg_vole_march", "fledged",
+  "Vole abundance in March (deviation from individual mean)",
+  "Number of fledglings", "Fledglings and vole abundance"
+)
+
+# M5.1: fledglings ~ winter
+p_M5.1 <- plot_plasticity(
+  M5.1, buzz_data_F_fledged_W, "hellmann_winter_cen", "avg_hellmann_winter", "fledged",
+  "Hellmann winter index (deviation from individual mean)",
+  "Number of fledglings", "Fledglings and winter conditions"
+)
+
+p_m5
+p_m5.1
+p_M5
+p_M5.1
+
+```
+
