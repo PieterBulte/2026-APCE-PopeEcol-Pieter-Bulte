@@ -1,0 +1,228 @@
+Mini project
+Environmental effects on buzzard breeding behaviour and succes.
+
+run the set-up
+```{r}
+# include the setup file 
+source(here::here("scripts","01-setup.R"))
+```
+
+load in the data from google sheets
+```{r}
+gsheets_auth(email="p.bulte@student.rug.nl")  # you can put: email="c.both@rug.nl"
+
+
+data<-read_gsdb("https://docs.google.com/spreadsheets/d/1p6LpEnmEB0ROeSyBkrhJqNT1NQQUsVqwZfPISjeNRzs/edit?gid=549459888#gid=549459888")
+
+# This is needed for comments
+
+str(data)
+data$fact_biometry
+```
+
+put the two relevant dataframes together
+```{r}
+buzz_data <- left_join(data$fact_reproduction, data$dim_years, by = "year")
+buzz_data
+```
+
+now we want to calculate the repdocutive succes ratio by dividing the number of fledglings by the number of eggs laid. We can do this by creating a new column in the buzz_data dataframe.
+```{r}
+buzz_data <- buzz_data %>%
+  mutate(reproductive_success = (fledged / eggs) * 100)
+```
+
+Now we want to flter the data for only females. because they are more interesting when looking at breeding behaviour and reproductive success.
+```{r}
+buzz_data_F <- left_join(buzz_data, data$dim_individuals, by = "individual_id") %>%
+  filter(sex == "1")
+nrow(buzz_data_F)
+buzz_data_F
+```
+
+vole abundance influence on laying date:
+
+Hellmanns winter index to assess the effect of winter conditions on the laying date.
+
+
+plasticity:
+within individual plasticity between the years. 
+so we want to look at whether individuals lay more eggs when there are more vole, whether their fledgin rate is hgiher when there are more eggs. 
+
+we want to check whether the amount of flednlings is higher when there are more voles, and whether the amount of fledglings is lower when the winter conditions are harsher.
+
+(We want to look at whetehr individuals lay their eggs sooner when there are more voles, and whether they lay their eggs later when the winter conditions are harsher. we want to compare this to the overall population trend to check if)
+
+
+models:
+models laying date: (add the repeatability) for m1 it is quite high, likely that the female will lay around the same time, but still room for environmental effects.
+
+
+analysis for the influence of vole abundance on the layind date in female buzzard.
+```{r}
+# First we make a model to check whether the laying date differs per individual.
+m1 <- glmmTMB::glmmTMB(layingdate ~ (1|individual_id), data = buzz_data_F, family = gaussian)
+summary(m1)
+# we get a variance of 37,72 means that there is a lot of variation in laying date between individuals
+# We get a significant result, so we can conclude that the laying date differs per individual.
+
+# Now we want to check whether the laying date differs per individual and per year.
+m2 <- glmmTMB::glmmTMB(layingdate ~ (1|individual_id) + (1|year), data = buzz_data_F, family = gaussian)
+summary(m2)
+confint(m2)
+# variance of year is 17,54, residuals dropped, still a lot ofvariance explained by individuals. year explains something, higher than 0.
+
+# now we add fixed effects to the model to see whether the laying date is influenced by the vole abundance in march and the hellmanns winter index.
+m3 <- glmmTMB::glmmTMB(layingdate ~ vole_march + (1|individual_id) + (1|year), data = buzz_data_F, family = gaussian)
+summary(m3)
+confint(m3)
+
+# intersept = 101,78, slope of vole_march is -0,195. so when when the amount of voles (index) increases with 1. the laying date will be 0,195 days earlier. so when there are more voles, the laying date is earlier.
+# year goes down because some of this has been absorbed by the vole abundance.  look at the estimates 
+
+m4 <- glmmTMB::glmmTMB(layingdate ~ within + between + (1|individual_id), data = buzz_data_F, family = gaussian)
+summary(m4)
+confint(m4)
+```
+
+Analysis for the influence of the winter conditions on the layind date in female buzzard.
+```{r}
+m3.1 <- glmmTMB::glmmTMB(layingdate ~ hellmann_winter + (1|individual_id) + (1|year), data = buzz_data_F, family = gaussian)
+summary(m3.1)
+confint(m3.1)
+
+# Iintercept = 97.397, the slope of hellman_winter is 0.029, so when the hellmann winter index increases with 1, the laying date will be 0.029 days later. When the winter conditions are harsher, the laying date is later.
+```
+
+
+plasticity or evolution in laying date
+```{r}
+# we want to calculate the average vole abundance the individual experienced. and check for the plasticity by seeing whether a change in vole abundance within an individual is related to a change in laying date within that individual.
+buzz_data_F_ <- buzz_data_F |>
+    dplyr::group_by(individual_id) |>
+    dplyr::mutate(avg_vole_march = mean(vole_march, na.rm = TRUE),
+                  vole_march_cen = vole_march - avg_vole_march) |>
+    dplyr::ungroup()
+
+# Now we make a new model for the laying date, with the within individual effect and the between individual effect.
+m5 <- glmmTMB::glmmTMB(
+layingdate ~ vole_march_cen + avg_vole_march +
+(1 | individual_id) + (1 | year),
+family = gaussian(link = "identity"),
+data = buzz_data_F_
+)
+summary(m5)
+confint(m5)
+```
+
+We find prove for plasticity, the confidcence interval does not contain 0. but the confidence interval from within and between individual overlap. so we cannot conclude that there is an evolutionairy change in the laying date during our study period.
+
+Although we could not find any prove for evolutionairy change in our result, we can conclude that there is a evolutionairy potential because the repeatability is quite high. because we are examining a long liver species that only reproduces after 3 years and has littlle amount of fledged youngs, it is hard to prove an evolutionairy change in thsi short time frame. If the study time would be longer there could be a possibility to prove evolutionairy change. 
+
+Winter conditions:
+Now we are gonig to look for the plasticicy in the laying date for different winter conditions. We want to see whether the laying date is later when the winter conditions are harsher, and whether this is due to plasticity or evolutionairy change.
+
+```{r}
+# We want to calculate the average hellmann_winter index the individual experienced. and check for the plasticity by seeing whether a change in winter conditions within an individual is related to a change in laying date within that individual.
+buzz_data_F_W <- buzz_data_F |>
+    dplyr::group_by(individual_id) |>
+    dplyr::mutate(avg_hellmann_winter_w = mean(hellmann_winter, na.rm = TRUE),
+                  hellmann_winter_cen_w = hellmann_winter - avg_hellmann_winter_w) |>
+    dplyr::ungroup()
+
+# Now we make a new model for the amount of fledged individuals, with the within individual effect and the between individual effect.
+m5.1 <- glmmTMB::glmmTMB(
+layingdate ~ hellmann_winter_cen_w + avg_hellmann_winter_w +
+(1 | individual_id) + (1 | year),
+family = gaussian(link = "identity"),
+data = buzz_data_F_W
+)
+summary(m5.1)
+confint(m5.1)
+```
+
+We cannot conclude that there is plasticity in the laying date for different winter conditions, because the confidence interval of the within individual effect contains 0. The confidence intervals of the within and between individual effects overlap, so we cannot conclude that there is an evolutionairy change in the laying date during our study period.
+
+FLEDGED
+Now we move on to the analysis on the amount of fledglings per individuals and whether vole abundance and winter conditions influence this.
+First we make the models for the individuals fledging success, to see whether the amount of fledglings differs per individual and per year.
+```{r}
+# Models fledged:
+M1 <- glmmTMB::glmmTMB(fledged ~ (1|individual_id), data = buzz_data_F, family = gaussian)
+summary(M1)
+# We find a variance of 0.1388 and a significant p-value, meaning we see an individual effect on the amount of fledglings. so some individuals have more fledglings than others.
+
+# Now we include year as a random effect.
+M2 <- glmmTMB::glmmTMB(fledged ~ (1|individual_id) + (1|year), data = buzz_data_F, family = gaussian)
+summary(M2)
+# When we include year as a random effect, we find a variance for year of 0.064, whhich is higher than 0, meaning year influences the amount of fledglings. the residuals dropped and there is even more of the variance explained by indidivuals.
+```
+
+Now we are going to analyse the impact of vole abundance and winter conditions on the amount of fledglings. We want to see whether the amount of fledglings is higher when there are more voles, and whether the amount of fledglings is lower when the winter conditions are harsher.
+
+```{r}
+# First we need to filter for the individuals with 0 eggs. these individuals skew our fledged data a lot. Buzzards start to reproduce after three years, and we have a lot of counted individuals in our data with 0 eggs. these individuals are niot what we are interrested in so we leave them out of our analysis.
+buzz_data_F_fledged <- buzz_data_F %>% dplyr::filter(eggs > 0)
+```
+
+```{r}
+#First we include vole abundance as a fixed effect in the model to see whether the amount of fledglings is influenced by the vole abundance in march.
+M3 <- glmmTMB::glmmTMB(fledged ~ vole_march + (1|individual_id) + (1|year), data = buzz_data_F_fledged, family = gaussian)
+summary(M3)
+confint(M3)
+# The intercept is 0.997, we find a slope of 0.006264. meaning that when the vole_march index increases with 1, the amount of fledglings will increase with 0.006264. the results are not significant, so we see a trend but cannot conclude that vole abundance influences the amount of fledglings.
+
+M3.1 <- glmmTMB::glmmTMB(fledged ~ hellmann_winter + (1|individual_id) + (1|year), data = buzz_data_F_fledged, family = gaussian)
+summary(M3.1)
+confint(M3.1)
+```
+
+When we analyse the influence of the winter conditions on the amount of fledged individuals, we find a intercept of 1.11, and a slope of -0.000465. this means that when the hellmann winter index increases with 1, the amount of fledglings will decrease with 0.000465. so we find a very weak trend with a p-valuye of 0.753. meaning that when tehj winter conditions are harsher. it has a veyr weak effect on the amount of fledged individuals. so we cannot conclude that the winter conditions influence the amount of fledged individuals.
+
+Plasticity or evolution in fledgling success
+```{r}
+# we want to calculate the average vole abundance the individual experienced. and check for the plasticity by seeing whether a change in vole abundance within an individual is related to a change in fledged offspring within that individual.
+buzz_data_F_fledged <- buzz_data_F_fledged |>
+    dplyr::group_by(individual_id) |>
+    dplyr::mutate(avg_vole_march = mean(vole_march, na.rm = TRUE),
+                  vole_march_cen = vole_march - avg_vole_march) |>
+    dplyr::ungroup()
+
+# Now we make a new model for the amount of fledged individuals, with the within individual effect and the between individual effect.
+M5 <- glmmTMB::glmmTMB(
+fledged ~ vole_march_cen + avg_vole_march +
+(1 | individual_id) + (1 | year),
+family = gaussian(link = "identity"),
+data = buzz_data_F_fledged
+)
+summary(M5)
+confint(M5)
+```
+
+We see that the conficence interval of the within individual effect contains 0, so we cannot conclude that there is plasticity in the amount of fledged individuals. The confidence intervals of the within and between individual effects overlap, so we cannot conclude that there is an evolutionairy change in the amount of fledged individuals during our study period.
+
+Repeatability?
+
+Now we are going to nalyse the plasticicty in female buzzard for different winter conditions.
+```{r}
+# we want to calculate the average hellmann_winter index the individual experienced. and check for the plasticity by seeing whether a change in winetr conditions within an individual is related to a change in amount of fledged offspring within that individual.
+buzz_data_F_fledged_W <- buzz_data_F_fledged |>
+    dplyr::group_by(individual_id) |>
+    dplyr::mutate(avg_hellmann_winter = mean(hellmann_winter, na.rm = TRUE),
+                  hellmann_winter_cen = hellmann_winter - avg_hellmann_winter) |>
+    dplyr::ungroup()
+
+# Now we make a new model for the amount of fledged individuals, with the within individual effect and the between individual effect.
+M5.1 <- glmmTMB::glmmTMB(
+fledged ~ hellmann_winter_cen + avg_hellmann_winter +
+(1 | individual_id) + (1 | year),
+family = gaussian(link = "identity"),
+data = buzz_data_F_fledged_W
+)
+summary(M5.1)
+confint(M5.1)
+```
+
+When we analyse the plasticity for the female buzzards amount of fledged offsprings for different winter conditions. We see that the conficence interval of the within individual effect contains 0, so we cannot conclude that there is plasticity in the amount of fledged individuals. The confidence intervals of the within and between individual effects overlap, so we cannot conclude that there is an evolutionairy change in the amount of fledged individuals during our study period.
+
+Repeatability????
