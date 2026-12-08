@@ -3,7 +3,7 @@ Environmental effects on buzzard breeding behaviour and succes.
 
 run the set-up
 ```{r}
-# include the setup file 
+# include the setup file +
 source(here::here("scripts","01-setup.R"))
 ```
 
@@ -26,18 +26,47 @@ buzz_data <- left_join(data$fact_reproduction, data$dim_years, by = "year")
 buzz_data
 ```
 
-now we want to calculate the repdocutive succes ratio by dividing the number of fledglings by the number of eggs laid. We can do this by creating a new column in the buzz_data dataframe.
-```{r}
-buzz_data <- buzz_data %>%
-  mutate(reproductive_success = (fledged / eggs) * 100)
-```
-
 Now we want to flter the data for only females. because they are more interesting when looking at breeding behaviour and reproductive success.
 ```{r}
 buzz_data_F <- left_join(buzz_data, data$dim_individuals, by = "individual_id") %>%
   filter(sex == "1")
 nrow(buzz_data_F)
 buzz_data_F
+```
+
+# Making explorative plots to guide the analysis
+```{r}
+ggplot2::ggplot(data =buzz_data_F, aes(x = vole_march, y = layingdate)) + 
+  geom_point() +
+  geom_smooth(method = "lm") +
+  labs(x = "Vole abundance in March", y = "Laying Date (days since Jan 1)") +
+  theme_minimal()
+# There seems to be a negative correlation between vole abundance and laying date, meaning that when there are more voles, the birds lay earlier.
+
+
+ggplot2::ggplot(data =buzz_data_F, aes(x = hellmann_winter, y = layingdate)) + 
+  geom_point() +
+  geom_smooth(method = "lm") +
+  labs(x = "Hellman Winter Index", y = "Laying Date (days since Jan 1)") +
+  theme_minimal()
+# There seems to be a positive correlation between the Hellman Winter Index and laying date, meaning that when the winter is harsher (higher index), the birds lay later.
+
+ggplot2::ggplot(data =buzz_data_F, aes(x = sahel_index, y = layingdate)) + 
+  geom_point() +
+  geom_smooth(method = "lm") +
+  labs(x = "Sahel Index", y = "Laying Date (days since Jan 1)") +
+  theme_minimal()
+# There is very little correlation between the Sahel Index and laying date, meaning that the conditions in the Sahel do not seem to affect the laying date of the birds.
+
+buzz_data_F |>
+        filter(fledged > 0) |>
+ggplot2::ggplot( data = _, aes(x = hellmann_winter, y = fledged)) + 
+  geom_point() +
+  geom_smooth(method = "lm") +
+  labs(x = "Winter index", y = "Fledglings") +
+  theme_minimal()
+
+# We will continue the analysis on the impact of voles and the hellmann winter index on the laying date of the birds as well as the amount of fledglings. 
 ```
 
 vole abundance influence on laying date:
@@ -47,9 +76,9 @@ Hellmanns winter index to assess the effect of winter conditions on the laying d
 
 plasticity:
 within individual plasticity between the years. 
-so we want to look at whether individuals lay more eggs when there are more vole, whether their fledgin rate is hgiher when there are more eggs. 
+so we want to look at whether individuals lay more eggs when there are more vole, 
 
-we want to check whether the amount of flednlings is higher when there are more voles, and whether the amount of fledglings is lower when the winter conditions are harsher.
+we want to check whether the amount of fledglings is higher when there are more voles, and whether the amount of fledglings is lower when the winter conditions are harsher.
 
 (We want to look at whetehr individuals lay their eggs sooner when there are more voles, and whether they lay their eggs later when the winter conditions are harsher. we want to compare this to the overall population trend to check if)
 
@@ -86,16 +115,7 @@ confint(m3)
 # year goes down because some of this has been absorbed by the vole abundance.  look at the estimates 
 ```
 
-Analysis for the influence of the winter conditions on the layind date in female buzzard.
-```{r}
-m3.1 <- glmmTMB::glmmTMB(layingdate ~ hellmann_winter + (1|individual_id) + (1|year), data = buzz_data_F, family = gaussian)
-summary(m3.1)
-confint(m3.1)
-
-# Iintercept = 97.256, the slope of hellman_winter is 0.0215, so when the hellmann winter index increases with 1, the laying date will be 0.0215 days later. When the winter conditions are harsher, the laying date is later.
-```
-
-plasticity or evolution in laying date
+now we analyze the plasticity for the vole abundance
 ```{r}
 # we want to calculate the average vole abundance the individual experienced. and check for the plasticity by seeing whether a change in vole abundance within an individual is related to a change in laying date within that individual.
 buzz_data_F_ <- buzz_data_F |>
@@ -147,23 +167,23 @@ FLEDGED
 Now we move on to the analysis on the amount of fledglings per individuals and whether vole abundance and winter conditions influence this.
 First we make the models for the individuals fledging success, to see whether the amount of fledglings differs per individual and per year.
 ```{r}
+# First we need to filter for the individuals with 0 eggs. these individuals skew our fledged data a lot. Buzzards start to reproduce after three years, and we have a lot of counted individuals in our data with 0 eggs. these individuals are niot what we are interrested in so we leave them out of our analysis.
+buzz_data_F_fledged <- buzz_data_F %>% dplyr::filter(eggs > 0)
+```
+
+```{r}
 # Models fledged:
-M1 <- glmmTMB::glmmTMB(fledged ~ (1|individual_id), data = buzz_data_F, family = gaussian)
+M1 <- glmmTMB::glmmTMB(fledged ~ (1|individual_id), data = buzz_data_F_fledged, family = gaussian)
 summary(M1)
 # We find a variance of 0.1388 and a significant p-value, meaning we see an individual effect on the amount of fledglings. so some individuals have more fledglings than others.
 
 # Now we include year as a random effect.
-M2 <- glmmTMB::glmmTMB(fledged ~ (1|individual_id) + (1|year), data = buzz_data_F, family = gaussian)
+M2 <- glmmTMB::glmmTMB(fledged ~ (1|individual_id) + (1|year), data = buzz_data_F_fledged, family = gaussian)
 summary(M2)
 # When we include year as a random effect, we find a variance for year of 0.064, whhich is higher than 0, meaning year influences the amount of fledglings. the residuals dropped and there is even more of the variance explained by indidivuals.
 ```
 
 Now we are going to analyse the impact of vole abundance and winter conditions on the amount of fledglings. We want to see whether the amount of fledglings is higher when there are more voles, and whether the amount of fledglings is lower when the winter conditions are harsher.
-
-```{r}
-# First we need to filter for the individuals with 0 eggs. these individuals skew our fledged data a lot. Buzzards start to reproduce after three years, and we have a lot of counted individuals in our data with 0 eggs. these individuals are niot what we are interrested in so we leave them out of our analysis.
-buzz_data_F_fledged <- buzz_data_F %>% dplyr::filter(eggs > 0)
-```
 
 ```{r}
 #First we include vole abundance as a fixed effect in the model to see whether the amount of fledglings is influenced by the vole abundance in march.
@@ -179,7 +199,8 @@ confint(M3.1)
 
 When we analyse the influence of the winter conditions on the amount of fledged individuals, we find a intercept of 1.11, and a slope of -0.000465. this means that when the hellmann winter index increases with 1, the amount of fledglings will decrease with 0.000465. so we find a very weak trend with a p-valuye of 0.753. meaning that when tehj winter conditions are harsher. it has a veyr weak effect on the amount of fledged individuals. so we cannot conclude that the winter conditions influence the amount of fledged individuals.
 
-Plasticity or evolution in fledgling success
+Analysis for plasticity or evolutionary change in fledgling success:
+first we start with the vole abundance
 ```{r}
 # we want to calculate the average vole abundance the individual experienced. and check for the plasticity by seeing whether a change in vole abundance within an individual is related to a change in fledged offspring within that individual.
 buzz_data_F_fledged <- buzz_data_F_fledged |>
@@ -200,8 +221,6 @@ confint(M5)
 ```
 
 We see that the conficence interval of the within individual effect contains 0, so we cannot conclude that there is plasticity in the amount of fledged individuals. The confidence intervals of the within and between individual effects overlap, so we cannot conclude that there is an evolutionairy change in the amount of fledged individuals during our study period.
-
-Repeatability?
 
 Now we are going to nalyse the plasticicty in female buzzard for different winter conditions.
 ```{r}
@@ -224,8 +243,6 @@ confint(M5.1)
 ```
 
 When we analyse the plasticity for the female buzzards amount of fledged offsprings for different winter conditions. We see that the conficence interval of the within individual effect contains 0, so we cannot conclude that there is plasticity in the amount of fledged individuals. The confidence intervals of the within and between individual effects overlap, so we cannot conclude that there is an evolutionairy change in the amount of fledged individuals during our study period.
-
-Repeatability????
 
 
 plots:
@@ -316,6 +333,458 @@ p_m5
 p_m5.1
 p_M5
 p_M5.1
+
+```
+
+repeatability analysis for every model:
+```{r}
+# ------------------------------------------------------------------
+# Repeatability (R) = proportion of the total variance that is explained
+# by a random effect (individual or year).
+#   R_individual = var_individual / (var_individual + var_year + var_residual)
+#   R_year       = var_year       / (var_individual + var_year + var_residual)
+# The denominator is the SAME total for both, so the shares add up to 100%.
+# ------------------------------------------------------------------
+
+get_repeatability <- function(model) {
+  vc <- glmmTMB::VarCorr(model)$cond
+
+  # variance per random effect (0 if the model does not contain that effect)
+  v_ind  <- if ("individual_id" %in% names(vc)) as.numeric(vc$individual_id[1, 1]) else 0
+  v_year <- if ("year"          %in% names(vc)) as.numeric(vc$year[1, 1])          else 0
+
+  # residual variance of THIS model (differs per model!)
+  v_res <- sigma(model)^2
+
+  v_tot <- v_ind + v_year + v_res
+
+  data.frame(
+    var_individual = v_ind,
+    var_year       = v_year,
+    var_residual   = v_res,
+    R_individual   = v_ind  / v_tot,
+    R_year         = v_year / v_tot,
+    R_residual     = v_res  / v_tot
+  )
+}
+```
+```{r}
+
+# Repeatability function
+
+get_repeatability <- function(model) {
+  var_individual <- as.numeric(glmmTMB::VarCorr(model)$cond$individual_id[1, 1])
+  var_year <- if ("year" %in% names(glmmTMB::VarCorr(model)$cond)) {
+    as.numeric(glmmTMB::VarCorr(model)$cond$year[1, 1])
+  } else {
+    0
+  }
+  var_residual <- sigma(model)^2
+  total_variance <- var_individual + var_year + var_residual
+  R_individual <- var_individual / total_variance
+  R_year <- var_year / total_variance
+  return(data.frame(
+    var_individual,
+    var_year,
+    var_residual,
+    R_individual,
+    R_year
+  ))
+}
+
+# Repeatability for the within-between models
+
+repeatability_m5 <- get_repeatability(m5)
+repeatability_m5.1 <- get_repeatability(m5.1)
+
+repeatability_M5 <- get_repeatability(M5)
+repeatability_M5.1 <- get_repeatability(M5.1)
+
+# Combine all repeatability results
+
+repeatability_all <- bind_rows(
+  m1 = get_repeatability(m1),
+  m2 = get_repeatability(m2),
+  m3 = get_repeatability(m3),
+  m3.1 = get_repeatability(m3.1),
+  m5 = repeatability_m5,
+  m5.1 = repeatability_m5.1,
+  M1 = get_repeatability(M1),
+  M2 = get_repeatability(M2),
+  M3 = get_repeatability(M3),
+  M3.1 = get_repeatability(M3.1),
+  M5 = repeatability_M5,
+  M5.1 = repeatability_M5.1,
+  .id = "model"
+)
+
+# View results
+print(repeatability_all)
+# put the results in 1 table: 
+# Combine laying date results
+rep_ld <- dplyr::bind_rows(
+  m1 = rep_m1_ld,
+  m2 = rep_m2_ld,
+  m3 = rep_m3_ld,
+  m3.1 = rep_m3_1_ld,
+  .id = "model"
+)
+rep_ld$trait <- "Laying date"
+
+# Combine fledged results
+rep_fled <- dplyr::bind_rows(
+  M1 = rep_M1_fled,
+  M2 = rep_M2_fled,
+  M3 = rep_M3_fled,
+  M3.1 = rep_M3_1_fled,
+  .id = "model"
+)
+
+rep_fled$trait <- "Fledged"
+
+# Combine all results
+repeatability_table <- dplyr::bind_rows(rep_ld, rep_fled)
+repeatability_table
+
+# now we want to obtain the confidence intervals
+summary(m1)
+summary(m2)
+summary(m3)
+summary(m3.1)
+summary(m5)
+summary(m5.1)
+
+summary(M1)
+summary(M2)
+summary(M3)
+summary(M3.1)
+summary(M5)
+summary(M5.1)
+
+confint(m1)
+confint(m2)
+confint(m3)
+confint(m3.1)
+confint(m5)
+confint(m5.1)
+
+confint(M1)
+confint(M2)
+confint(M3)
+confint(M3.1)
+confint(M5)
+confint(M5.1)
+```
+
+multicollinearity check
+```{r}
+library(car)
+
+model_vif <- lm(layingdate ~ vole_march + hellmann_winter,
+                data = buzz_data_F)
+
+vif(model_vif)
+```
+
+figure for confidence intervalls
+```{r}
+
+library(ggplot2)
+library(dplyr)
+library(broom.mixed)
+
+# Extract fixed effects and confidence intervals
+get_fixed_effects <- function(model, model_name, response, predictor) {
+
+  estimates <- as.data.frame(summary(model)$coefficients$cond)
+
+  estimates$term <- rownames(estimates)
+  estimates <- estimates %>%
+    filter(term == predictor)
+
+  ci <- as.data.frame(confint(model, method = "wald"))
+
+  ci$term <- rownames(ci)
+  ci <- ci %>%
+    filter(term == paste0("cond.", predictor) |
+           term == predictor)
+
+  estimates %>%
+    mutate(
+      lower = ci$`2.5 %`[1],
+      upper = ci$`97.5 %`[1],
+      model = model_name,
+      response = response
+    ) %>%
+    select(term, Estimate, lower, upper, model, response)
+}
+
+# Collect population-level effects
+population_effects <- bind_rows(
+  get_fixed_effects(m3, "Vole abundance", "Laying date", "vole_march"),
+  get_fixed_effects(m3.1, "Winter severity", "Laying date", "hellmann_winter"),
+  get_fixed_effects(M3, "Vole abundance", "Fledged", "vole_march"),
+  get_fixed_effects(M3.1, "Winter severity", "Fledged", "hellmann_winter")
+)
+
+# Labels
+population_effects <- population_effects %>%
+  mutate(
+    predictor = case_when(
+      model == "Vole abundance" ~ "March vole abundance",
+      model == "Winter severity" ~ "Hellmann winter index"
+    ),
+    response = factor(
+      response,
+      levels = c("Laying date", "Fledged")
+    )
+  )
+
+# Plot
+ggplot(population_effects,
+       aes(x = Estimate, y = predictor, colour = response)) +
+
+  geom_vline(xintercept = 0, linetype = "dashed",
+             colour = "grey50", linewidth = 0.6) +
+
+  geom_errorbarh(
+    aes(xmin = lower, xmax = upper),
+    height = 0.18,
+    linewidth = 0.8,
+    position = position_dodge(width = 0.5)
+  ) +
+
+  geom_point(
+    size = 3,
+    position = position_dodge(width = 0.5)
+  ) +
+
+  facet_wrap(~ response, scales = "free_x") +
+
+  scale_colour_manual(values = c(
+    "Laying date" = "#2878A5",
+    "Fledged" = "#D47A45"
+  )) +
+
+  labs(
+    x = "Effect estimate (95% CI)",
+    y = NULL,
+    colour = NULL
+  ) +
+
+  theme_classic(base_size = 13) +
+  theme(
+    legend.position = "none",
+    strip.background = element_blank(),
+    strip.text = element_text(face = "bold", size = 12),
+    axis.text = element_text(colour = "black"),
+    axis.title.x = element_text(margin = margin(t = 12)),
+    panel.spacing = unit(1.5, "lines")
+  )
+
+```
+
+Figure for within adn between individual effects
+```{r}
+
+library(ggplot2)
+library(dplyr)
+library(glmmTMB)
+
+make_plot <- function(model, data, response,
+                      within_var, between_var,
+                      original_var, title, y_label) {
+
+  # Keep complete observations
+  d <- data %>%
+    filter(
+      !is.na(.data[[response]]),
+      !is.na(.data[[within_var]]),
+      !is.na(.data[[between_var]]),
+      !is.na(.data[[original_var]])
+    )
+
+  # Original environmental scale
+  x_min <- 0
+  x_max <- max(d[[original_var]], na.rm = TRUE)
+
+  # Mean of individual environmental means
+  mean_x <- mean(d[[between_var]], na.rm = TRUE)
+
+  beta <- glmmTMB::fixef(model)$cond
+  V <- as.matrix(vcov(model)$cond)
+
+  # Calculate predictions for each effect
+  predict_effect <- function(effect) {
+
+    x <- seq(x_min, x_max, length.out = 100)
+
+    if (effect == "Within") {
+      newdata <- data.frame(
+        within = x - mean_x,
+        between = mean_x
+      )
+    } else {
+      newdata <- data.frame(
+        within = 0,
+        between = x
+      )
+    }
+    names(newdata) <- c(within_var, between_var)
+
+    X <- model.matrix(
+      reformulate(c(within_var, between_var)),
+      data = newdata
+    )
+    X <- X[, names(beta), drop = FALSE]
+    estimate <- as.vector(X %*% beta)
+    se <- sqrt(diag(X %*% V %*% t(X)))
+    data.frame(
+      x = x,
+      estimate = estimate,
+      lower = estimate - 1.96 * se,
+      upper = estimate + 1.96 * se,
+      effect = effect
+    )
+  }
+  predictions <- bind_rows(
+    predict_effect("Within"),
+    predict_effect("Between")
+  )
+  # Original observations
+  points <- bind_rows(
+    d %>%
+      transmute(
+        x = .data[[original_var]],
+        y = .data[[response]],
+        effect = "Within"
+      ),
+    d %>%
+      transmute(
+        x = .data[[between_var]],
+        y = .data[[response]],
+        effect = "Between"
+      )
+  )
+  # X-axis label
+  x_label <- if (grepl("vole", original_var)) {
+    "Vole abundance in March"
+  } else {
+    "Winter severity"
+  }
+  ggplot() +
+    geom_point(
+      data = points,
+      aes(x = x, y = y, colour = effect),
+      alpha = 0.2,
+      size = 1.5
+    ) +
+    geom_ribbon(
+      data = predictions,
+      aes(
+        x = x,
+        ymin = lower,
+        ymax = upper,
+        fill = effect
+      ),
+      alpha = 0.18
+    ) +
+    geom_line(
+      data = predictions,
+      aes(x = x, y = estimate, colour = effect),
+      linewidth = 1
+    ) +
+    scale_colour_manual(
+      values = c(
+        "Within" = "blue",
+        "Between" = "orange"
+      ),
+      labels = c(
+        "Within" = "Within-individual",
+        "Between" = "Between-individual"
+      )
+    ) +
+    scale_fill_manual(
+      values = c(
+        "Within" = "blue",
+        "Between" = "orange"
+      ),
+      labels = c(
+        "Within" = "Within-individual",
+        "Between" = "Between-individual"
+      )
+    ) +
+    scale_x_continuous(
+      limits = c(0, x_max),
+      expand = expansion(mult = c(0, 0.02))
+    ) +
+    labs(
+      title = title,
+      x = x_label,
+      y = y_label,
+      colour = "Effect",
+      fill = "Effect"
+    ) +
+    theme_classic() +
+    theme(
+      plot.title = element_text(hjust = 0.5),
+      legend.position = "bottom"
+    )
+}
+
+# 1. Laying date – vole abundance
+p1 <- make_plot(
+  m5,
+  buzz_data_F_fledged,
+  "layingdate",
+  "vole_march_cen",
+  "avg_vole_march",
+  "vole_march",
+  "Laying date – March vole abundance",
+  "Laying date"
+)
+
+# 2. Laying date – winter severity
+p2 <- make_plot(
+  m5.1,
+  buzz_data_F,
+  "layingdate",
+  "hellmann_winter_cen_w",
+  "avg_hellmann_winter_w",
+  "hellmann_winter",
+  "Laying date – winter severity",
+  "Laying date"
+)
+
+# 3. Number of fledglings – vole abundance
+p3 <- make_plot(
+  M5,
+  buzz_data_F_fledged,
+  "fledged",
+  "vole_march_cen",
+  "avg_vole_march",
+  "vole_march",
+  "Number of fledglings – March vole abundance",
+  "Number of fledglings"
+)
+
+# 4. Number of fledglings – winter severity
+p4 <- make_plot(
+  M5.1,
+  buzz_data_F_fledged,
+  "fledged",
+  "hellmann_winter_cen",
+  "avg_hellmann_winter",
+  "hellmann_winter",
+  "Number of fledglings – winter severity",
+  "Number of fledglings"
+)
+
+# Display plots
+p1
+p2
+p3
+p4
 
 ```
 
